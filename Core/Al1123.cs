@@ -10,14 +10,14 @@ public record Channel(int Number, byte Pqi, byte Extended, int? Vendor, int? Dev
         (Pqi & 128)!=0 ? "Diagnóstico" : "Válido";
     public bool Valid => (Pqi & 0x7f)==1;
     public bool IsTn2511 => Vendor==310 && Device==582;
-    public double? Temperature
+    // Apenas para exibição. Não usar em controle, histórico ou alarmes.
+    public double? DiagnosticTemperature => Pqi==0x05 && Extended==0 ? DecodeTemperature() : null;
+    public double? Temperature => Valid ? DecodeTemperature() : null;
+    private double? DecodeTemperature()
     {
-        get
-        {
-            if(!IsTn2511 || !Valid || Data.Length<2) return null;
-            double raw=Measure(0,2,14,true,false,1,0);
-            return raw is >=-500 and <=1500 ? raw/10 : null;
-        }
+        if(!IsTn2511 || Data.Length<2) return null;
+        int raw=BinaryPrimitives.ReadInt16BigEndian(Data) >> 2;
+        return raw is >=-500 and <=1500 ? raw/10.0 : null;
     }
     public string Flags => $"{Pqi:X2} {Extended:X2}";
     public string Hex => BitConverter.ToString(Data).Replace('-', ' ');
@@ -70,6 +70,9 @@ public static class Al1123
         }
         data[50]=0x46; data[51]=2;
         BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(190),(ushort)((225+tick%40)<<2));
+        // X04 reproduz o quadro 05 00 / 06 18 observado na bancada.
+        data[104]=0x46; data[105]=2;
+        data[202]=6; data[203]=0x18;
         return Decode(100,data);
     }
 }

@@ -149,6 +149,7 @@ public partial class MainWindow : Window
         Render(snapshot);
     }
 
+    static string Degrees(double t)=>t.ToString("F1",CultureInfo.GetCultureInfo("pt-BR"))+" °C";
     void Render(Channel[]? values)
     {
         snapshot=values;
@@ -161,7 +162,8 @@ public partial class MainWindow : Window
             string state=ch?.State??"Offline";
             if(ch is {IsTn2511:true,Valid:true,Temperature:null})state="Fora da faixa";
             string model=empty?"—":ch!.IsTn2511?"IFM TN2511 · Temperatura":"IO-Link · dados brutos";
-            string reading=ch?.Temperature is double t?$"{t:F1} °C":ch?.Valid==true && !ch.IsTn2511?
+            if(ch?.DiagnosticTemperature!=null)model="TN2511 · Só diagnóstico";
+            string reading=(ch?.Temperature ?? ch?.DiagnosticTemperature) is double t?Degrees(t):ch?.Valid==true && !ch.IsTn2511?
                 Convert.ToHexString(ch.Data.AsSpan(0,Math.Min(4,ch.Data.Length)))+(ch.Data.Length>4?"…":""):"—";
             string summary=ch==null?"Aguardando conexão":$"PQI {ch.Pqi:X2}   ·   VID {ch.Vendor?.ToString()??"—"}   ·   DID {ch.Device?.ToString()??"—"}";
             var b=(Button)Cards.Children[i];
@@ -179,6 +181,12 @@ public partial class MainWindow : Window
         if(snapshot?[selected] is not Channel ch){Result.Text=$"X{selected+1:00}   /   Sem dados";return;}
         Result.Text=$"{ch.Name}   /   {ch.State}   ·   PQI {ch.Flags}   ·   {ch.Data.Length} bytes";
         Raw.Text="HEX   "+ch.Hex+"\nBIN   "+string.Join(" ",ch.Data.Select(b=>Convert.ToString(b,2).PadLeft(8,'0')));
+        if(ch.DiagnosticTemperature is double diagnostic)
+        {
+            Result.Text=$"{ch.Name}   /   {Degrees(diagnostic)}   ·   PQI 05   ·   Dados inválidos";
+            Manual.Text="Somente diagnóstico. O valor pode estar desatualizado.";
+            return;
+        }
         if(!ch.Valid){Manual.Text="Conversão suspensa · "+ch.State;return;}
         try
         {

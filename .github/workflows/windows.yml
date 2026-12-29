@@ -37,9 +37,11 @@ jobs:
             if ((Find-Element 'Port1').Current.Name -notlike '*TN2511*°C*') { throw 'Temperatura ausente' }
             (Find-Element 'Port4').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
             Start-Sleep 1
-            if ((Find-Element 'Result').Current.Name -notlike '*X04*') { throw 'Seleção falhou' }
+            if ((Find-Element 'Result').Current.Name -notlike '*X04*39,0 °C*Dados inválidos*') { throw 'Seleção falhou' }
+            if ((Find-Element 'Port4').Current.Name -notlike '*diagnóstico*Dados inválidos*39,0 °C*') { throw 'Diagnóstico do TN2511 ausente' }
             (Find-Element 'Stop').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
             Start-Sleep 1
+            if ((Find-Element 'Port4').Current.Name -like '*°C*') { throw 'Valor inválido retido' }
             if ((Find-Element 'Port1').Current.Name -notlike '*Offline*') { throw 'Valor retido' }
           } finally { if (!$app.HasExited) { $app.Kill() } }
       - uses: actions/upload-artifact@v4
