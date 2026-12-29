@@ -14,7 +14,8 @@ public sealed class Reader : IDisposable, IAsyncDisposable
     ulong sequence;
     public event Action<string>? Trace;
     public string Stage { get; private set; }="Conexão TCP";
-    public int TimeoutSeconds { get; init; }=8;
+    public string Progress { get; private set; }="Abertura TCP";
+    public int TimeoutSeconds { get; set; }=8;
     public void Dispose()=>client.Dispose();
 
     public async ValueTask DisposeAsync()
@@ -34,7 +35,6 @@ public sealed class Reader : IDisposable, IAsyncDisposable
         { Trace?.Invoke("Encerramento TCP: "+ex.Message); }
         finally { client.Dispose(); }
     }
-    public static int RetrySeconds(int failures)=>failures switch {1=>2,2=>4,3=>8,4=>16,_=>30};
 
     public async Task<string> ConnectAsync(IPAddress ip,int port,CancellationToken token)
     {
@@ -43,6 +43,7 @@ public sealed class Reader : IDisposable, IAsyncDisposable
             limit.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
             await client.ConnectAsync(ip,port,limit.Token);
         }
+        Trace?.Invoke($"TCP estabelecido · {client.Client.LocalEndPoint} → {client.Client.RemoteEndPoint}");
         Stage="RegisterSession";
         var registration=await Exchange(0x65,new byte[]{1,0,0,0},token);
         if(session==0 || !registration.SequenceEqual(new byte[]{1,0,0,0}))
@@ -98,14 +99,27 @@ public sealed class Reader : IDisposable, IAsyncDisposable
         WriteUInt32LittleEndian(tx.AsSpan(4),session);
         WriteUInt64LittleEndian(tx.AsSpan(12),++sequence);
         payload.CopyTo(tx,24);
-        Trace?.Invoke("TX "+Convert.ToHexString(tx));
+        Progress="Envio TCP";
         await stream.WriteAsync(tx,token);
+        Trace?.Invoke("TX "+Convert.ToHexString(tx));
         byte[] head=new byte[24];
-        await stream.ReadExactlyAsync(head,token);
+        async Task Receive(byte[] block,string part)
+        {
+            int done=0;
+            while(done<block.Length)
+            {
+                Progress=$"{part} RX {done}/{block.Length} bytes";
+                int n=await stream.ReadAsync(block.AsMemory(done),token);
+                if(n==0) throw new EndOfStreamException("TCP encerrado pelo par");
+                done+=n;
+            }
+        }
+        await Receive(head,"Cabeçalho");
         int len=ReadUInt16LittleEndian(head.AsSpan(2));
         if(len>2048) throw new InvalidDataException("Resposta acima do limite");
         byte[] data=new byte[len];
-        await stream.ReadExactlyAsync(data,token);
+        await Receive(data,"Corpo");
+        Progress="Resposta recebida";
         Trace?.Invoke("RX "+Convert.ToHexString(head)+Convert.ToHexString(data));
         uint status=ReadUInt32LittleEndian(head.AsSpan(8)), handle=ReadUInt32LittleEndian(head.AsSpan(4));
         if(status!=0) throw new IOException($"Status EtherNet/IP 0x{status:X8}");

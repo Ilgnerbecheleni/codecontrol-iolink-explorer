@@ -19,7 +19,6 @@ var tn=demo[0] with { Data=[6,24] };
 Check(tn.Temperature==39 && (tn with {Pqi=5}).Temperature==null);
 Check((tn with {Data=[0xff,0xd8]}).Temperature==-1);
 Check((tn with {Data=[0x7f,0xe0]}).Temperature==null);
-Check(Reader.RetrySeconds(1)==2 && Reader.RetrySeconds(10)==30);
 var ch=demo[0] with {Data=[0xff,0xfe]};
 Check(ch.Measure(0,0,16,true,false,1,0)==-2);
 Check(ch.Measure(0,0,16,false,true,1,0)==65279);
@@ -72,7 +71,18 @@ using(var silent=new Reader{TimeoutSeconds=1})
     var pending=silent.ConnectAsync(endpoint.Address,endpoint.Port,token);
     using var connection=await server.AcceptTcpClientAsync(token);
     try{await pending;throw new Exception("Timeout ausente");}
-    catch(OperationCanceledException){Check(!token.IsCancellationRequested && silent.Stage=="RegisterSession");}
+    catch(OperationCanceledException){Check(!token.IsCancellationRequested && silent.Stage=="RegisterSession" && silent.Progress.Contains("0/24"));}
+}
+using(var partialReader=new Reader{TimeoutSeconds=1})
+{
+    var pending=partialReader.ConnectAsync(endpoint.Address,endpoint.Port,token);
+    using var peer=await server.AcceptTcpClientAsync(token);
+    var header=new byte[28];
+    await peer.GetStream().ReadExactlyAsync(header,token);
+    header[4]=42;
+    await peer.GetStream().WriteAsync(header.AsMemory(0,26),token);
+    try{await pending;throw new Exception("Timeout parcial ausente");}
+    catch(OperationCanceledException){Check(!token.IsCancellationRequested && partialReader.Progress.Contains("2/4"));}
 }
 await using(var repeat=new Reader())
 {

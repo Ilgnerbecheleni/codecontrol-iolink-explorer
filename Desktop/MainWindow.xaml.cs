@@ -65,71 +65,67 @@ public partial class MainWindow : Window
         active=stop;
         Config.IsEnabled=Connect.IsEnabled=Demo.IsEnabled=false;
         Stop.IsEnabled=true;
-        int count=0, failures=0, errors=0;
+        int limit=demo?int.MaxValue:ModeBox.SelectedIndex switch {1=>1,2=>5,_=>0};
+        ModeBox.IsEnabled=false;
+        Render(null);
+        bool captured=false;
+        var reader=new Reader();
         try
         {
-            int period=int.Parse(Period.Text), timeout=int.Parse(TimeoutBox.Text);
-            if(period is <250 or >60000 || timeout is <4 or >15)
-                throw new ArgumentException("Ciclo de 250 a 60000 ms e timeout de 4 a 15 s");
-            var ip=demo?IPAddress.Loopback:IPAddress.Parse(Ip.Text.Trim());
-            int port=demo?44818:int.Parse(Port.Text);
-            if(port is <1 or >65535)throw new ArgumentException("Porta TCP inválida");
+            int period=demo?500:limit==5?int.Parse(Period.Text):3000;
+            int timeout=demo?8:int.Parse(TimeoutBox.Text);
+            if((!demo && period is <3000 or >60000) || timeout is <4 or >15)
+                throw new ArgumentException("Teste com intervalo de 3000 a 60000 ms e timeout de 4 a 15 s");
+            reader.TimeoutSeconds=timeout;
+            reader.Trace+=Record;
             byte assembly=(byte)(100+AssemblyId.SelectedIndex);
-            while(true)
+            var name="SIMULAÇÃO · Assembly 100";
+            if(!demo)
+            {
+                var ip=IPAddress.Parse(Ip.Text.Trim());
+                int port=int.Parse(Port.Text);
+                if(port is <1 or >65535)throw new ArgumentException("Porta TCP inválida");
+                Status.Text=$"Conectando a {ip}:{port} · limite de {limit} leituras · sem reconexão";
+                Record(Status.Text);
+                Record("Identidade: "+await reader.ConnectAsync(ip,port,stop.Token));
+                await reader.VerifyAl1123Async(stop.Token);
+                if(limit==0)
+                {
+                    Status.Text="AL1123 confirmado · teste concluído sem consultar dados de processo";
+                    return;
+                }
+                name=$"AL1123  /  {ip}  /  Assembly {assembly}";
+            }
+            for(int count=1;count<=limit;count++)
             {
                 stop.Token.ThrowIfCancellationRequested();
-                var reader=new Reader{TimeoutSeconds=timeout};
-                reader.Trace+=Record;
-                try
+                var watch=Stopwatch.StartNew();
+                var values=demo?Al1123.Demo(count-1):await reader.ReadAsync(assembly,stop.Token);
+                Status.Text=$"{name}    •    {count} leituras    •    {watch.ElapsedMilliseconds} ms    •    {DateTime.Now:HH:mm:ss}";
+                Render(values);
+                if(!demo)Record(Status.Text+" · PQI "+string.Join(" ",values.Select(c=>c.Flags)));
+                if(count==limit)
                 {
-                    await using(reader)
-                    {
-                        string name="SIMULAÇÃO · Assembly 100";
-                        if(!demo)
-                        {
-                            Status.Text=$"Conectando a {ip}…";
-                            Record(Status.Text);
-                            name=await reader.ConnectAsync(ip,port,stop.Token);
-                            Record("Identidade: "+name);
-                            await reader.VerifyAl1123Async(stop.Token);
-                            name=$"AL1123  /  {ip}  /  Assembly {assembly}";
-                        }
-                        while(true)
-                        {
-                            var watch=Stopwatch.StartNew();
-                            var values=demo?Al1123.Demo(count):await reader.ReadAsync(assembly,stop.Token);
-                            failures=0;
-                            Status.Text=$"{name}    •    {++count} leituras    •    {errors} falhas    •    {watch.ElapsedMilliseconds} ms    •    {values[0].Data.Length} bytes/porta    •    {DateTime.Now:HH:mm:ss}";
-                            Render(values);
-                            await Task.Delay(period,stop.Token);
-                        }
-                    }
+                    captured=true;
+                    Status.Text="CAPTURA ESTÁTICA · "+Status.Text;
+                    break;
                 }
-                catch(Exception ex) when(ex is IOException or SocketException or OperationCanceledException)
-                {
-                    stop.Token.ThrowIfCancellationRequested();
-                    Render(null);
-                    errors++;
-                    var detail=ex is OperationCanceledException?"Tempo de resposta esgotado":ex.Message;
-                    Status.Text=reader.Stage+" · "+detail;
-                    Record(Status.Text);
-                    if(AutoRetry.IsChecked!=true)return;
-                    var seconds=Reader.RetrySeconds(++failures);
-                    Status.Text+=$" · Nova tentativa em {seconds} s";
-                    await Task.Delay(seconds*1000,stop.Token);
-                    if(AutoRetry.IsChecked!=true){Status.Text="Reconexão cancelada";return;}
-                }
+                await Task.Delay(period,stop.Token);
             }
         }
-        catch(OperationCanceledException){Status.Text="Desconectado";}
-        catch(Exception ex){Status.Text="Leitura interrompida · "+ex.Message;}
+        catch(OperationCanceledException)
+        {
+            Status.Text=stop.IsCancellationRequested?"Parado pelo operador":$"Timeout · {reader.Stage} · {reader.Progress} · sem nova tentativa";
+        }
+        catch(Exception ex){Status.Text=$"{reader.Stage} · {reader.Progress} · {ex.Message}";}
         finally
         {
             Record(Status.Text);
-            Render(null);
-            active=null;
+            if(!captured) Render(null);
             Stop.IsEnabled=false;
-            Config.IsEnabled=Connect.IsEnabled=Demo.IsEnabled=true;
+            await reader.DisposeAsync();
+            active=null;
+            ModeBox.IsEnabled=Config.IsEnabled=Connect.IsEnabled=Demo.IsEnabled=true;
             if(closing) _=Dispatcher.InvokeAsync(Close);
         }
     }
