@@ -16,6 +16,12 @@ var demo=Al1123.Demo(1);
 Check(demo[0].Vendor==310 && demo[2].Device==12 && !demo[3].Valid && !demo[7].Valid);
 Check(Al1123.Demo(0)[0].Temperature==22.5 && demo[0].Temperature==22.6);
 var tn=demo[0] with { Data=[6,24] };
+Check(demo[3].DiagnosticTemperature==39 && demo[3].Temperature==null);
+foreach(byte q in new byte[]{0,1,3,7,13,133})
+    Check((tn with {Pqi=q}).DiagnosticTemperature==null);
+Check((tn with {Pqi=5,Device=100}).DiagnosticTemperature==null);
+Check((tn with {Pqi=5,Data=[0x7f,0xe0]}).DiagnosticTemperature==null);
+Check((tn with {Pqi=5,Data=[0xff,0xd8]}).DiagnosticTemperature==-1);
 Check(tn.Temperature==39 && (tn with {Pqi=5}).Temperature==null);
 Check((tn with {Data=[0xff,0xd8]}).Temperature==-1);
 Check((tn with {Data=[0x7f,0xe0]}).Temperature==null);
