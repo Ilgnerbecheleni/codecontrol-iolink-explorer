@@ -26,6 +26,22 @@ public sealed class Reader : IDisposable
         return Encoding.ASCII.GetString(name,1,name[0]).TrimEnd('\0',' ');
     }
 
+    // Identity Object do mestre (não confundir com VID/DID dos sensores).
+    public async Task VerifyAl1123Async(CancellationToken token)
+    {
+        async Task<ushort> Attribute(byte id)
+        {
+            var bytes=await Get(1,1,id,token);
+            if(bytes.Length!=2) throw new InvalidDataException($"Identidade CIP: atributo {id} inválido");
+            return ReadUInt16LittleEndian(bytes);
+        }
+        var vendor=await Attribute(1);
+        var product=await Attribute(3);
+        Trace?.Invoke($"Mestre CIP · Vendor ID {vendor} · Product Code {product}");
+        if(vendor!=322 || product!=1123)
+            throw new InvalidDataException($"Mestre incompatível: Vendor ID {vendor}, Product Code {product}. Esperado 322/1123.");
+    }
+
     public async Task<Channel[]> ReadAsync(byte instance,CancellationToken token)
     {
         if(instance is not (100 or 101 or 102)) throw new ArgumentOutOfRangeException(nameof(instance));

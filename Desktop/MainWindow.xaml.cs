@@ -61,8 +61,8 @@ public partial class MainWindow : Window
                 deadline.CancelAfter(4000);
                 name=await reader.ConnectAsync(IPAddress.Parse(Ip.Text.Trim()),int.Parse(Port.Text),deadline.Token);
                 Record("Identidade: "+name);
-                if(!name.Contains("AL1123",StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Identidade inesperada: "+name+". Verifique o modelo antes de interpretar dados.");
+                await reader.VerifyAl1123Async(deadline.Token);
+                Record($"AL1123 confirmado. Consultando Assembly {assembly}…");
                 name+=$" · Assembly {assembly}";
             }
             while(true)

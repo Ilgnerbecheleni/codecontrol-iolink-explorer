@@ -12,7 +12,7 @@ Aplicativo experimental de bancada para IFM AL1123. WPF em .NET 10 com núcleo C
 
 ## Interpretação
 
-O botão Conectar faz RegisterSession e SendRRData com Get_Attribute_Single. Identidade 1/1/7 e Assembly 4/100,101 ou 102/3 (decimal). A identidade deve conter AL1123. Não abre conexão cíclica de propriedade, não envia comandos de saída ou de parametrização. Uma falha interrompe o ciclo e remove as leituras. Reconexão manual. O intervalo informado é uma pausa após a resposta, não o RPI.
+O botão Conectar faz RegisterSession e SendRRData com Get_Attribute_Single. Identidade 1/1/7, 1/1/1 e 1/1/3 e Assembly 4/100,101 ou 102/3 (decimal). O nome é informativo. A identificação exige Vendor ID CIP 322 e Product Code 1123 (manual, pág. 85). Não abre conexão cíclica de propriedade, não envia comandos de saída ou de parametrização. Uma falha interrompe o ciclo e remove as leituras. Reconexão manual. O intervalo informado é uma pausa após a resposta, não o RPI.
 
 | Instância | Início PQI | Passo PQI | Início dos dados | Identificação |
 |---|---:|---:|---:|---|
