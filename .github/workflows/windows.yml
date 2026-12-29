@@ -31,6 +31,16 @@ jobs:
             Start-Sleep 3
             if ((Find-Element 'Status').Current.Name -notlike '*SIMULA*') { throw 'Simulação falhou' }
             if ((Find-Element 'Result').Current.Name -notlike '*X01*') { throw 'Porta ausente' }
+            foreach ($n in 1..8) {
+              if (!(Find-Element "Port$n")) { throw "Card ausente $n" }
+            }
+            if ((Find-Element 'Port1').Current.Name -notlike '*TN2511*°C*') { throw 'Temperatura ausente' }
+            (Find-Element 'Port4').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep 1
+            if ((Find-Element 'Result').Current.Name -notlike '*X04*') { throw 'Seleção falhou' }
+            (Find-Element 'Stop').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep 1
+            if ((Find-Element 'Port1').Current.Name -notlike '*Offline*') { throw 'Valor retido' }
           } finally { if (!$app.HasExited) { $app.Kill() } }
       - uses: actions/upload-artifact@v4
         with:

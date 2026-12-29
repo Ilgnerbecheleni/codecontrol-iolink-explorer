@@ -14,6 +14,12 @@ foreach(var (id,h) in new[]{(100,190),(101,62),(102,20)}){
 try{Al1123.Decode(100,new byte[191]);throw new Exception();}catch(InvalidDataException){}
 var demo=Al1123.Demo(1);
 Check(demo[0].Vendor==310 && demo[2].Device==12 && !demo[3].Valid && !demo[7].Valid);
+Check(demo[0].Temperature==22.5);
+var tn=demo[0] with { Data=[6,24] };
+Check(tn.Temperature==39 && (tn with {Pqi=5}).Temperature==null);
+Check((tn with {Data=[0xff,0xd8]}).Temperature==-1);
+Check((tn with {Data=[0x7f,0xe0]}).Temperature==null);
+Check(Reader.RetrySeconds(1)==2 && Reader.RetrySeconds(10)==30);
 var ch=demo[0] with {Data=[0xff,0xfe]};
 Check(ch.Measure(0,0,16,true,false,1,0)==-2);
 Check(ch.Measure(0,0,16,false,true,1,0)==65279);
@@ -45,6 +51,9 @@ async Task Serve(){
         await stream.WriteAsync(head[7..],token);
         await stream.WriteAsync(result,token);
     }
+    var close=new byte[24];
+    await stream.ReadExactlyAsync(close,token);
+    Check(ReadUInt16LittleEndian(close)==102 && ReadUInt16LittleEndian(close.AsSpan(2))==0 && ReadUInt32LittleEndian(close.AsSpan(4))==42);
 }
 var serving=Serve();
 using var reader=new Reader();
@@ -54,6 +63,26 @@ catch(InvalidDataException ex)when(ex.Message.Contains("1122")){}
 await reader.VerifyAl1123Async(token);
 var sample=(await reader.ReadAsync(100,token))[0];
 Check(sample.Valid && sample.Vendor==310 && sample.Data[0]==9);
-try{await reader.ReadAsync(100,token);throw new Exception();}catch(IOException ex)when(ex.Message.Contains("0x05")){}
+try{await reader.ReadAsync(100,token);throw new Exception();}catch(InvalidDataException ex)when(ex.Message.Contains("0x05")){}
+await reader.DisposeAsync();
 await serving;
-Console.WriteLine("OK: 15 layouts, qualidade, conversão, sessão TCP local, erro CIP.");
+var endpoint=(IPEndPoint)server.LocalEndpoint;
+using(var silent=new Reader{TimeoutSeconds=1})
+{
+    var pending=silent.ConnectAsync(endpoint.Address,endpoint.Port,token);
+    using var connection=await server.AcceptTcpClientAsync(token);
+    try{await pending;throw new Exception("Timeout ausente");}
+    catch(OperationCanceledException){Check(!token.IsCancellationRequested && silent.Stage=="RegisterSession");}
+}
+await using(var repeat=new Reader())
+{
+    var second=Serve();
+    await repeat.ConnectAsync(endpoint.Address,endpoint.Port,token);
+    try{await repeat.VerifyAl1123Async(token);}catch(InvalidDataException){}
+    await repeat.VerifyAl1123Async(token);
+    await repeat.ReadAsync(100,token);
+    try{await repeat.ReadAsync(100,token);}catch(InvalidDataException){}
+    await repeat.DisposeAsync();
+    await second;
+}
+Console.WriteLine("OK: 15 layouts, qualidade, conversão, sessão TCP local, erro CIP, TN2511, timeout, reconexão e UnRegisterSession.");

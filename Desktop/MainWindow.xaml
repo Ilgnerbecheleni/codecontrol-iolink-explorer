@@ -1,9 +1,33 @@
 <Window x:Class="CodeControl.IOLink.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="CodeControl • IO-Link Explorer" Width="1140" Height="840" MinWidth="920" MinHeight="650" Background="#EFF3F8" FontFamily="Segoe UI" FontSize="14" Foreground="#132D48">
+ Title="CodeControl • IO-Link Explorer" Width="1230" Height="910" MinWidth="920" MinHeight="650" Background="#EFF3F8" FontFamily="Segoe UI" FontSize="14" Foreground="#132D48">
  <Window.Resources>
   <Style TargetType="Button"><Setter Property="Margin" Value="5,0"/><Setter Property="Padding" Value="15,8"/><Setter Property="Background" Value="#1165CB"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/></Style>
   <Style TargetType="TextBox"><Setter Property="Padding" Value="7"/><Setter Property="Margin" Value="0,4,10,0"/><Setter Property="BorderBrush" Value="#CCD7E6"/></Style>
   <Style TargetType="ComboBox"><Setter Property="Padding" Value="7"/><Setter Property="Margin" Value="0,4,10,0"/></Style>
+  <DataTemplate x:Key="ChannelView">
+   <StackPanel Margin="15,11">
+    <DockPanel>
+     <Border DockPanel.Dock="Right" Background="{Binding Tint}" CornerRadius="9" Padding="9,3">
+      <TextBlock Text="{Binding State}" Foreground="{Binding Ink}" FontSize="12" FontWeight="SemiBold"/>
+     </Border>
+     <TextBlock Text="{Binding PortName}" FontSize="17" FontWeight="Bold" Foreground="#144879"/>
+    </DockPanel>
+    <TextBlock Margin="0,9,0,0" Text="{Binding Model}" Foreground="#51667D" FontSize="13" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Margin="0,1,0,5" Text="{Binding Reading}" TextTrimming="CharacterEllipsis" FontSize="23" FontWeight="SemiBold" Foreground="{Binding Ink}"/>
+    <Border BorderBrush="#E5EBF3" BorderThickness="0,1,0,0" Padding="0,7,0,0">
+     <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="#475D73"/>
+    </Border>
+   </StackPanel>
+  </DataTemplate>
+  <ControlTemplate x:Key="Tile" TargetType="Button">
+   <Border x:Name="Box" Background="White" CornerRadius="11" BorderThickness="2" BorderBrush="{TemplateBinding BorderBrush}">
+    <ContentPresenter/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="#F5FBFF"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#0069D9"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
  </Window.Resources>
  <DockPanel>
   <Border DockPanel.Dock="Top" Background="#0B213C" Padding="25,17">
@@ -17,22 +41,19 @@
      <StackPanel Width="95"><TextBlock Text="TCP"/><TextBox x:Name="Port" Text="44818"/></StackPanel>
      <StackPanel Width="155"><TextBlock Text="Input Assembly"/><ComboBox x:Name="AssemblyId" SelectedIndex="0"><ComboBoxItem>100 · completo</ComboBoxItem><ComboBoxItem>101</ComboBoxItem><ComboBoxItem>102</ComboBoxItem></ComboBox></StackPanel>
      <StackPanel Width="110"><TextBlock Text="Ciclo (ms)"/><TextBox x:Name="Period" Text="500"/></StackPanel>
+     <StackPanel Width="98"><TextBlock Text="Timeout (s)"/><TextBox x:Name="TimeoutBox" Text="8"/></StackPanel>
     </StackPanel>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"><Button x:Name="Connect" Content="Conectar" Click="Start"/><Button x:Name="Demo" Content="Simular" Background="#08796E" Click="Start"/><Button x:Name="Stop" Content="Parar" Background="#425873" IsEnabled="False" Click="Disconnect"/></StackPanel>
    </WrapPanel>
    <TextBlock x:Name="Status" Text="Desconectado   ·   Selecione Simular para testar sem equipamento." TextWrapping="Wrap" Margin="0,14" FontWeight="SemiBold"/>
-   <DataGrid x:Name="Ports" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" RowHeight="32" ColumnHeaderHeight="34" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EAF0F6" BorderThickness="0" Background="White" CanUserSortColumns="False" HorizontalScrollBarVisibility="Auto">
-    <DataGrid.Columns>
-     <DataGridTextColumn Header=" Porta" Binding="{Binding Name}" Width="75"/>
-     <DataGridTextColumn Header=" Estado" Binding="{Binding State}" Width="145"/>
-     <DataGridTextColumn Header=" Vendor ID" Binding="{Binding Vendor}" Width="105"/>
-     <DataGridTextColumn Header=" Device ID" Binding="{Binding Device}" Width="115"/>
-     <DataGridTextColumn Header=" PQI" Binding="{Binding Flags}" Width="85"/>
-     <DataGridTextColumn Header=" Processo · HEX" Binding="{Binding Hex}" Width="SizeToCells" MinWidth="330"/>
-    </DataGrid.Columns>
-   </DataGrid>
+   <DockPanel Margin="0,0,0,6">
+    <CheckBox x:Name="AutoRetry" DockPanel.Dock="Right" Content="Reconectar automaticamente" IsChecked="True" VerticalAlignment="Center"/>
+    <TextBlock x:Name="Totals" FontWeight="SemiBold" FontSize="17"/>
+   </DockPanel>
+   <UniformGrid x:Name="Cards" Columns="4" Margin="-5,0"/>
    <Border Background="White" Padding="15" CornerRadius="8" Margin="0,15,0,10"><StackPanel>
     <TextBlock x:Name="Result" Text="Interpretação manual • selecione uma porta" Foreground="#075EAD" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,10"/>
+    <TextBlock Text="Conversão manual   ·   configurações individuais por porta" Margin="0,0,0,6" Foreground="#52677F"/>
     <WrapPanel>
      <StackPanel Width="72"><TextBlock Text="Byte"/><TextBox x:Name="Offset" Text="0"/></StackPanel>
      <StackPanel Width="72"><TextBlock Text="Bit"/><TextBox x:Name="Bit" Text="0"/></StackPanel>
@@ -43,10 +64,13 @@
      <StackPanel Width="100"><TextBlock Text="Unidade"/><TextBox x:Name="Unit"/></StackPanel>
      <CheckBox x:Name="Signed" VerticalAlignment="Center" Content="Com sinal"/>
     </WrapPanel>
+    <TextBlock x:Name="Manual" Foreground="#096F68" FontWeight="SemiBold" Margin="0,8,0,0"/>
     <TextBlock x:Name="Raw" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,10,0,0"/>
    </StackPanel></Border>
+   <Expander Header="Diagnóstico de comunicação" FontWeight="SemiBold" Padding="4"><StackPanel>
    <DockPanel><Button DockPanel.Dock="Right" Click="Export" Content="Exportar log"/><TextBlock Text="Diagnóstico   /   TX e RX" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
    <TextBox x:Name="Log" Height="115" Background="#0B213C" Foreground="#BFE8EE" FontFamily="Consolas" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+  </StackPanel></Expander>
   </StackPanel></ScrollViewer>
  </DockPanel>
 </Window>

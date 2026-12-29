@@ -9,6 +9,16 @@ public record Channel(int Number, byte Pqi, byte Extended, int? Vendor, int? Dev
         (Pqi & 4)!=0 ? "Dados inválidos" : (Pqi & 0x78)!=0 ? "Incompatível" :
         (Pqi & 128)!=0 ? "Diagnóstico" : "Válido";
     public bool Valid => (Pqi & 0x7f)==1;
+    public bool IsTn2511 => Vendor==310 && Device==582;
+    public double? Temperature
+    {
+        get
+        {
+            if(!IsTn2511 || !Valid || Data.Length<2) return null;
+            double raw=Measure(0,2,14,true,false,1,0);
+            return raw is >=-500 and <=1500 ? raw/10 : null;
+        }
+    }
     public string Flags => $"{Pqi:X2} {Extended:X2}";
     public string Hex => BitConverter.ToString(Data).Replace('-', ' ');
 
@@ -58,6 +68,8 @@ public static class Al1123
             data[p+2]=54; data[p+3]=1; data[p+4]=(byte)(10+i);
             BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(190+i*4),(ushort)(200+i*100+tick%40));
         }
+        data[50]=0x46; data[51]=2;
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(190),(ushort)((225+tick%40)<<2));
         return Decode(100,data);
     }
 }

@@ -7,17 +7,43 @@ using static System.Buffers.Binary.BinaryPrimitives;
 namespace CodeControl.IOLink;
 
 // Um único consumidor por sessão. Sem Forward Open, escrita ou configuração.
-public sealed class Reader : IDisposable
+public sealed class Reader : IDisposable, IAsyncDisposable
 {
     readonly TcpClient client = new(){NoDelay=true};
     uint session;
     ulong sequence;
     public event Action<string>? Trace;
+    public string Stage { get; private set; }="Conexão TCP";
+    public int TimeoutSeconds { get; init; }=8;
     public void Dispose()=>client.Dispose();
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if(session==0 || !client.Connected) return;
+            byte[] close=new byte[24];
+            WriteUInt16LittleEndian(close,0x66);
+            WriteUInt32LittleEndian(close.AsSpan(4),session);
+            session=0;
+            using var limit=new CancellationTokenSource(1000);
+            await client.GetStream().WriteAsync(close,limit.Token);
+            Trace?.Invoke("TX UnRegisterSession "+Convert.ToHexString(close));
+        }
+        catch(Exception ex) when(ex is IOException or InvalidOperationException or SocketException or OperationCanceledException)
+        { Trace?.Invoke("Encerramento TCP: "+ex.Message); }
+        finally { client.Dispose(); }
+    }
+    public static int RetrySeconds(int failures)=>failures switch {1=>2,2=>4,3=>8,4=>16,_=>30};
 
     public async Task<string> ConnectAsync(IPAddress ip,int port,CancellationToken token)
     {
-        await client.ConnectAsync(ip,port,token);
+        using(var limit=CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            limit.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+            await client.ConnectAsync(ip,port,limit.Token);
+        }
+        Stage="RegisterSession";
         var registration=await Exchange(0x65,new byte[]{1,0,0,0},token);
         if(session==0 || !registration.SequenceEqual(new byte[]{1,0,0,0}))
             throw new InvalidDataException("Registro de sessão inválido");
@@ -50,17 +76,21 @@ public sealed class Reader : IDisposable
 
     async Task<byte[]> Get(byte cls,byte instance,byte attr,CancellationToken token)
     {
+        Stage=cls==1?$"Identidade CIP · atributo {attr}":$"Assembly {instance}";
         byte[] cpf=[0,0,0,0,2,0,2,0,0,0,0,0,0xb2,0,8,0,0x0e,3,0x20,cls,0x24,instance,0x30,attr];
         var b=await Exchange(0x6f,cpf,token);
         if(b.Length<20 || ReadUInt16LittleEndian(b.AsSpan(6))!=2 || ReadUInt32LittleEndian(b.AsSpan(8))!=0 ||
             ReadUInt16LittleEndian(b.AsSpan(12))!=0xb2 || ReadUInt16LittleEndian(b.AsSpan(14))!=b.Length-16 ||
             b[16]!=0x8e || 20+2*b[19]>b.Length) throw new InvalidDataException("Resposta CPF/CIP inválida");
-        if(b[18]!=0) throw new IOException($"CIP 0x{b[18]:X2} · classe {cls}, instância {instance}, atributo {attr}");
+        if(b[18]!=0) throw new InvalidDataException($"CIP 0x{b[18]:X2} · classe {cls}, instância {instance}, atributo {attr}");
         return b[(20+2*b[19])..];
     }
 
     async Task<byte[]> Exchange(ushort command,byte[] payload,CancellationToken token)
     {
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+        token=deadline.Token;
         var stream=client.GetStream();
         var tx=new byte[24+payload.Length];
         WriteUInt16LittleEndian(tx,command);
