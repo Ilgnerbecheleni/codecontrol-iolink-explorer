@@ -1,0 +1,71 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using static System.Buffers.Binary.BinaryPrimitives;
+
+namespace CodeControl.IOLink;
+
+// Um único consumidor por sessão. Sem Forward Open, escrita ou configuração.
+public sealed class Reader : IDisposable
+{
+    readonly TcpClient client = new(){NoDelay=true};
+    uint session;
+    ulong sequence;
+    public event Action<string>? Trace;
+    public void Dispose()=>client.Dispose();
+
+    public async Task<string> ConnectAsync(IPAddress ip,int port,CancellationToken token)
+    {
+        await client.ConnectAsync(ip,port,token);
+        var registration=await Exchange(0x65,new byte[]{1,0,0,0},token);
+        if(session==0 || !registration.SequenceEqual(new byte[]{1,0,0,0}))
+            throw new InvalidDataException("Registro de sessão inválido");
+        var name=await Get(1,1,7,token);
+        if(name.Length<2 || name[0]!=name.Length-1) throw new InvalidDataException("Identidade CIP inválida");
+        return Encoding.ASCII.GetString(name,1,name[0]).TrimEnd('\0',' ');
+    }
+
+    public async Task<Channel[]> ReadAsync(byte instance,CancellationToken token)
+    {
+        if(instance is not (100 or 101 or 102)) throw new ArgumentOutOfRangeException(nameof(instance));
+        return Al1123.Decode(instance,await Get(4,instance,3,token));
+    }
+
+    async Task<byte[]> Get(byte cls,byte instance,byte attr,CancellationToken token)
+    {
+        byte[] cpf=[0,0,0,0,2,0,2,0,0,0,0,0,0xb2,0,8,0,0x0e,3,0x20,cls,0x24,instance,0x30,attr];
+        var b=await Exchange(0x6f,cpf,token);
+        if(b.Length<20 || ReadUInt16LittleEndian(b.AsSpan(6))!=2 || ReadUInt32LittleEndian(b.AsSpan(8))!=0 ||
+            ReadUInt16LittleEndian(b.AsSpan(12))!=0xb2 || ReadUInt16LittleEndian(b.AsSpan(14))!=b.Length-16 ||
+            b[16]!=0x8e || 20+2*b[19]>b.Length) throw new InvalidDataException("Resposta CPF/CIP inválida");
+        if(b[18]!=0) throw new IOException($"CIP 0x{b[18]:X2} · classe {cls}, instância {instance}, atributo {attr}");
+        return b[(20+2*b[19])..];
+    }
+
+    async Task<byte[]> Exchange(ushort command,byte[] payload,CancellationToken token)
+    {
+        var stream=client.GetStream();
+        var tx=new byte[24+payload.Length];
+        WriteUInt16LittleEndian(tx,command);
+        WriteUInt16LittleEndian(tx.AsSpan(2),(ushort)payload.Length);
+        WriteUInt32LittleEndian(tx.AsSpan(4),session);
+        WriteUInt64LittleEndian(tx.AsSpan(12),++sequence);
+        payload.CopyTo(tx,24);
+        Trace?.Invoke("TX "+Convert.ToHexString(tx));
+        await stream.WriteAsync(tx,token);
+        byte[] head=new byte[24];
+        await stream.ReadExactlyAsync(head,token);
+        int len=ReadUInt16LittleEndian(head.AsSpan(2));
+        if(len>2048) throw new InvalidDataException("Resposta acima do limite");
+        byte[] data=new byte[len];
+        await stream.ReadExactlyAsync(data,token);
+        Trace?.Invoke("RX "+Convert.ToHexString(head)+Convert.ToHexString(data));
+        uint status=ReadUInt32LittleEndian(head.AsSpan(8)), handle=ReadUInt32LittleEndian(head.AsSpan(4));
+        if(status!=0) throw new IOException($"Status EtherNet/IP 0x{status:X8}");
+        if(ReadUInt16LittleEndian(head)!=command || ReadUInt64LittleEndian(head.AsSpan(12))!=sequence ||
+           (session!=0 && handle!=session)) throw new InvalidDataException("Resposta de outra sessão ou requisição");
+        session=handle;
+        return data;
+    }
+}

@@ -1,0 +1,38 @@
+name: Explorer Windows
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build -c Release
+      - run: dotnet run --project Tests -c Release --no-build
+      - run: dotnet publish Desktop -c Release -r win-x64 --self-contained true -o publish -p:DebugType=None
+      - name: Verificar abertura e simulação
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName UIAutomationClient
+          $app = Start-Process ./publish/CodeControl.IOLink.Desktop.exe -PassThru
+          try {
+            Start-Sleep 5
+            $app.Refresh()
+            $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+            function Find-Element($id) {
+              $cond = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$id)
+              $root.FindFirst([Windows.Automation.TreeScope]::Descendants,$cond)
+            }
+            (Find-Element 'Demo').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep 3
+            if ((Find-Element 'Status').Current.Name -notlike '*SIMULA*') { throw 'Simulação falhou' }
+            if ((Find-Element 'Result').Current.Name -notlike '*X01*') { throw 'Porta ausente' }
+          } finally { if (!$app.HasExited) { $app.Kill() } }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CodeControl-IO-Link-Explorer-win-x64
+          path: publish/

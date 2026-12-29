@@ -1,0 +1,52 @@
+<Window x:Class="CodeControl.IOLink.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="CodeControl • IO-Link Explorer" Width="1140" Height="840" MinWidth="920" MinHeight="650" Background="#EFF3F8" FontFamily="Segoe UI" FontSize="14" Foreground="#132D48">
+ <Window.Resources>
+  <Style TargetType="Button"><Setter Property="Margin" Value="5,0"/><Setter Property="Padding" Value="15,8"/><Setter Property="Background" Value="#1165CB"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/></Style>
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="7"/><Setter Property="Margin" Value="0,4,10,0"/><Setter Property="BorderBrush" Value="#CCD7E6"/></Style>
+  <Style TargetType="ComboBox"><Setter Property="Padding" Value="7"/><Setter Property="Margin" Value="0,4,10,0"/></Style>
+ </Window.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Background="#0B213C" Padding="25,17">
+   <DockPanel><TextBlock DockPanel.Dock="Right" Text="IFM AL1123    /    SOMENTE LEITURA" VerticalAlignment="Center" Foreground="#71DECF" FontWeight="SemiBold"/>
+   <TextBlock Foreground="White" FontSize="23" FontWeight="Bold">CodeControl <Run Foreground="#ABC4E0" FontWeight="Normal"> /  IO-Link Explorer</Run></TextBlock></DockPanel>
+  </Border>
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24,16">
+   <WrapPanel VerticalAlignment="Center">
+    <StackPanel x:Name="Config" Orientation="Horizontal">
+     <StackPanel Width="165"><TextBlock Text="IP do mestre"/><TextBox x:Name="Ip" Text="192.168.1.100"/></StackPanel>
+     <StackPanel Width="95"><TextBlock Text="TCP"/><TextBox x:Name="Port" Text="44818"/></StackPanel>
+     <StackPanel Width="155"><TextBlock Text="Input Assembly"/><ComboBox x:Name="AssemblyId" SelectedIndex="0"><ComboBoxItem>100 · completo</ComboBoxItem><ComboBoxItem>101</ComboBoxItem><ComboBoxItem>102</ComboBoxItem></ComboBox></StackPanel>
+     <StackPanel Width="110"><TextBlock Text="Ciclo (ms)"/><TextBox x:Name="Period" Text="500"/></StackPanel>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom"><Button x:Name="Connect" Content="Conectar" Click="Start"/><Button x:Name="Demo" Content="Simular" Background="#08796E" Click="Start"/><Button x:Name="Stop" Content="Parar" Background="#425873" IsEnabled="False" Click="Disconnect"/></StackPanel>
+   </WrapPanel>
+   <TextBlock x:Name="Status" Text="Desconectado   ·   Selecione Simular para testar sem equipamento." TextWrapping="Wrap" Margin="0,14" FontWeight="SemiBold"/>
+   <DataGrid x:Name="Ports" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" HeadersVisibility="Column" RowHeight="32" ColumnHeaderHeight="34" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EAF0F6" BorderThickness="0" Background="White" CanUserSortColumns="False" HorizontalScrollBarVisibility="Auto">
+    <DataGrid.Columns>
+     <DataGridTextColumn Header=" Porta" Binding="{Binding Name}" Width="75"/>
+     <DataGridTextColumn Header=" Estado" Binding="{Binding State}" Width="145"/>
+     <DataGridTextColumn Header=" Vendor ID" Binding="{Binding Vendor}" Width="105"/>
+     <DataGridTextColumn Header=" Device ID" Binding="{Binding Device}" Width="115"/>
+     <DataGridTextColumn Header=" PQI" Binding="{Binding Flags}" Width="85"/>
+     <DataGridTextColumn Header=" Processo · HEX" Binding="{Binding Hex}" Width="SizeToCells" MinWidth="330"/>
+    </DataGrid.Columns>
+   </DataGrid>
+   <Border Background="White" Padding="15" CornerRadius="8" Margin="0,15,0,10"><StackPanel>
+    <TextBlock x:Name="Result" Text="Interpretação manual • selecione uma porta" Foreground="#075EAD" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,10"/>
+    <WrapPanel>
+     <StackPanel Width="72"><TextBlock Text="Byte"/><TextBox x:Name="Offset" Text="0"/></StackPanel>
+     <StackPanel Width="72"><TextBlock Text="Bit"/><TextBox x:Name="Bit" Text="0"/></StackPanel>
+     <StackPanel Width="72"><TextBlock Text="Bits"/><TextBox x:Name="Size" Text="16"/></StackPanel>
+     <StackPanel Width="145"><TextBlock Text="Ordem"/><ComboBox x:Name="Order" SelectedIndex="0"><ComboBoxItem>Big-endian</ComboBoxItem><ComboBoxItem>Little-endian</ComboBoxItem></ComboBox></StackPanel>
+     <StackPanel Width="98"><TextBlock Text="Fator"/><TextBox x:Name="Scale" Text="1"/></StackPanel>
+     <StackPanel Width="98"><TextBlock Text="Ajuste"/><TextBox x:Name="Shift" Text="0"/></StackPanel>
+     <StackPanel Width="100"><TextBlock Text="Unidade"/><TextBox x:Name="Unit"/></StackPanel>
+     <CheckBox x:Name="Signed" VerticalAlignment="Center" Content="Com sinal"/>
+    </WrapPanel>
+    <TextBlock x:Name="Raw" FontFamily="Consolas" TextWrapping="Wrap" Margin="0,10,0,0"/>
+   </StackPanel></Border>
+   <DockPanel><Button DockPanel.Dock="Right" Click="Export" Content="Exportar log"/><TextBlock Text="Diagnóstico   /   TX e RX" VerticalAlignment="Center" FontWeight="SemiBold"/></DockPanel>
+   <TextBox x:Name="Log" Height="115" Background="#0B213C" Foreground="#BFE8EE" FontFamily="Consolas" IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+  </StackPanel></ScrollViewer>
+ </DockPanel>
+</Window>

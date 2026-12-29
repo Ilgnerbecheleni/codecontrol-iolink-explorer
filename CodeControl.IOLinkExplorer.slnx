@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Core/CodeControl.IOLink.Core.csproj" />
+  <Project Path="Desktop/CodeControl.IOLink.Desktop.csproj" />
+  <Project Path="Tests/CodeControl.IOLink.Tests.csproj" />
+</Solution>
