@@ -130,7 +130,7 @@ public partial class MainWindow : Window
             active=null;
             Stop.IsEnabled=false;
             Config.IsEnabled=Connect.IsEnabled=Demo.IsEnabled=true;
-            if(closing)Dispatcher.InvokeAsync(Close);
+            if(closing) _=Dispatcher.InvokeAsync(Close);
         }
     }
 

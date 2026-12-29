@@ -14,7 +14,7 @@ foreach(var (id,h) in new[]{(100,190),(101,62),(102,20)}){
 try{Al1123.Decode(100,new byte[191]);throw new Exception();}catch(InvalidDataException){}
 var demo=Al1123.Demo(1);
 Check(demo[0].Vendor==310 && demo[2].Device==12 && !demo[3].Valid && !demo[7].Valid);
-Check(demo[0].Temperature==22.5);
+Check(Al1123.Demo(0)[0].Temperature==22.5 && demo[0].Temperature==22.6);
 var tn=demo[0] with { Data=[6,24] };
 Check(tn.Temperature==39 && (tn with {Pqi=5}).Temperature==null);
 Check((tn with {Data=[0xff,0xd8]}).Temperature==-1);
